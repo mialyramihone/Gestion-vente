@@ -1,153 +1,162 @@
+# 📦 Gestion de Vente
 
+> Guide d'installation complet sous WampServer
 
-```markdown
-# Gestion de Vente
+---
 
-Application de gestion des ventes - Installation sous WampServer
+## 📋 Table des matières
 
-## Prérequis
+1. [Copier le projet dans WampServer](#1-copier-le-projet-dans-wampserver)
+2. [Démarrer WampServer](#2-démarrer-wampserver)
+3. [Créer la base de données](#3-créer-la-base-de-données)
+4. [Ajouter les triggers](#4-ajouter-les-triggers)
+5. [Configurer la connexion](#5-configurer-la-connexion)
+6. [Lancer l'application](#6-lancer-lapplication)
+7. [Dépannage rapide](#️-dépannage-rapide)
 
-- Windows 10/11
-- WampServer installé (version 3.x recommandée)
+---
 
-## Installation
+## 1. Copier le projet dans WampServer
 
-### 1. Copier le projet dans WampServer
+Placez le dossier du projet dans :
 
-Clonez ou copiez ce projet dans le dossier `www` de WampServer :
-
-```bash
-# Chemin typique de WampServer
+```
 C:/wamp64/www/gestion_vente
 ```
 
-**Méthodes :**
+Ou via Git :
 
-- **Git :** `git clone https://github.com/mialyramihone/Gestion-vente.git`
-- **Manuel :** Téléchargez le ZIP et extrayez-le dans `C:/wamp64/www/gestion_vente`
+```bash
+git clone https://github.com/mialyramihone/Gestion-vente.git
+```
 
-### 2. Démarrer WampServer
+> 💡 **Astuce :** Si WampServer est installé ailleurs, adaptez le chemin.
 
-- Lancez WampServer
-- Vérifiez que l'icône dans la barre des tâches devient **verte** (Apache + MySQL actifs)
+---
 
-### 3. Configurer la base de données
+## 2. Démarrer WampServer
 
-Ouvrez phpMyAdmin : http://localhost/phpmyadmin
+Lancez WampServer depuis le bureau. L'icône doit devenir 🟢 **VERTE**.
 
-#### Créer la base de données
+> ⚠️ Si l'icône est 🟠 **ORANGE**, arrêtez Skype/Teams ou changez le port Apache.
+
+---
+
+## 3. Créer la base de données
+
+Accédez à phpMyAdmin : `http://localhost/phpmyadmin`
+
+Exécutez cette requête SQL :
 
 ```sql
 CREATE DATABASE IF NOT EXISTS gestion_vente;
 USE gestion_vente;
-```
 
-#### Créer les tables principales
+-- Table clients
+CREATE TABLE clients (
+    id_client INT PRIMARY KEY AUTO_INCREMENT,
+    nom VARCHAR(100) NOT NULL,
+    email VARCHAR(150) UNIQUE,
+    telephone VARCHAR(20)
+);
 
-```sql
--- Exemple : table produits
+-- Table produits
 CREATE TABLE produits (
     id_produit INT PRIMARY KEY AUTO_INCREMENT,
     nom VARCHAR(100) NOT NULL,
     prix_vente DECIMAL(10,2) NOT NULL,
-    stock INT DEFAULT 0
+    stock_actuel INT DEFAULT 0
 );
 
--- Exemple : table ventes
+-- Table ventes
 CREATE TABLE ventes (
     id_vente INT PRIMARY KEY AUTO_INCREMENT,
+    id_client INT,
     date_vente DATETIME DEFAULT CURRENT_TIMESTAMP,
-    montant_total DECIMAL(10,2)
+    montant_total DECIMAL(10,2) DEFAULT 0
 );
-
--- Ajoutez ici vos autres tables
 ```
 
-#### Ajouter vos triggers
+---
+
+## 4. Ajouter les triggers
+
+Les triggers s'exécutent automatiquement. Exécutez ces requêtes :
 
 ```sql
--- Exemple : trigger qui met à jour le stock après une vente
 DELIMITER //
-CREATE TRIGGER update_stock_apres_vente
+
+-- Trigger 1 : Diminuer le stock après vente
+CREATE TRIGGER diminuer_stock
 AFTER INSERT ON details_vente
 FOR EACH ROW
 BEGIN
     UPDATE produits 
-    SET stock = stock - NEW.quantite 
+    SET stock_actuel = stock_actuel - NEW.quantite
     WHERE id_produit = NEW.id_produit;
-END//
+END //
+
+-- Trigger 2 : Vérifier le stock avant vente
+CREATE TRIGGER verifier_stock
+BEFORE INSERT ON details_vente
+FOR EACH ROW
+BEGIN
+    DECLARE stock_dispo INT;
+    SELECT stock_actuel INTO stock_dispo FROM produits WHERE id_produit = NEW.id_produit;
+    IF stock_dispo < NEW.quantite THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Stock insuffisant';
+    END IF;
+END //
+
 DELIMITER ;
-
--- Ajoutez vos autres triggers ici
 ```
 
-#### Insérer les données initiales (si besoin)
+---
 
-```sql
-INSERT INTO produits (nom, prix_vente, stock) VALUES
-('Produit A', 1500.00, 50),
-('Produit B', 2500.00, 30);
-```
+## 5. Configurer la connexion
 
-### 4. Configurer la connexion à la base de données
-
-Modifiez le fichier de configuration (`config/db.php` ou similaire) :
+Créez un fichier `config/database.php` :
 
 ```php
 <?php
 $host = 'localhost';
 $dbname = 'gestion_vente';
 $username = 'root';
-$password = '';  // Mot de passe par défaut sous WampServer
+$password = '';
 
 try {
     $pdo = new PDO("mysql:host=$host;dbname=$dbname;charset=utf8", $username, $password);
     $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    echo "Connexion réussie !";
 } catch(PDOException $e) {
-    die("Erreur de connexion : " . $e->getMessage());
+    die("Erreur : " . $e->getMessage());
 }
 ?>
 ```
 
-### 5. Lancer l'application
+---
 
-Dans votre navigateur : http://localhost/gestion_vente
+## 6. Lancer l'application
 
-## Structure des fichiers (schéma)
+Ouvrez votre navigateur et tapez :
 
 ```
-gestion_vente/
-├── index.php
-├── config/
-│   └── db.php
-├── sql/
-│   ├── schema.sql
-│   └── triggers.sql
-├── css/
-├── js/
-└── README.md
+http://localhost/gestion_vente
 ```
 
-## Dépannage
+> ✅ Vous devriez voir la page d'accueil de l'application.
+
+---
+
+## 🛠️ Dépannage rapide
 
 | Problème | Solution |
-|----------|----------|
-| Icône Wamp orange | Vérifiez qu'aucun autre serveur (Skype, Teams) n'utilise le port 80 |
-| Erreur 403 Forbidden | Vérifiez les droits du dossier `gestion_vente` |
-| "Base de données inconnue" | Exécutez d'abord le `CREATE DATABASE` |
-| Erreur de trigger | Assurez-vous que la table référencée existe avant de créer le trigger |
+|---|---|
+| Icône Wamp orange | Arrêtez Skype/Teams ou changez le port Apache |
+| Erreur 403 | Vérifiez les droits du dossier `www` |
+| Base de données inconnue | Exécutez d'abord le `CREATE DATABASE` |
+| Trigger ne fonctionne pas | Vérifiez que la table existe avant de créer le trigger |
 
-## Export de la base de données
+---
 
-Pour sauvegarder votre base avec tous les triggers :
-
-```bash
-mysqldump -u root -p --routines gestion_vente > backup_complet.sql
-```
-
-## Auteur
-
-Mialy Ramihone
-
-
-**Donnez-moi ces éléments, et je réécrirai le README avec vos vrais noms de tables, colonnes et triggers !**
+📧 **Auteur :** Mialy Ramihone | 📅 **Dernière mise à jour :** Avril 2026
