@@ -266,24 +266,7 @@ $dernieres_ventes = $pdo->query("
     </script>
     <?php endif; ?>
 
-    <header>
-        <div class="header-content">
-            <div class="logo">
-                <h1>Gestion Commerciale</h1>
-            </div>
-            <nav>
-                <a href="dashboard.php" class="active"><i class="fas fa-home"></i> Dashboard</a>
-                <a href="produit.php"><i class="fas fa-box"></i> Produits</a>
-                <a href="client.php"><i class="fas fa-users"></i> Clients</a>
-                <a href="vente.php"><i class="fas fa-shopping-cart"></i> Ventes</a>
-                <a href="audit.php"><i class="fas fa-chart-line"></i> Audit</a>
-                 <a href="logout.php" onclick="SoundManager.playLogout(); return true;" class="btn-logout">
-                    <i class="fas fa-sign-out-alt"></i> Déconnexion
-                </a>
-            </nav>
-
-        </div>
-    </header>
+    <?php include 'header.php'; ?>
 
     <div class="container">
         <div class="page-title">
@@ -362,7 +345,7 @@ $dernieres_ventes = $pdo->query("
                     </div>
                     <div>
                         <div class="card-title">Stock Total</div>
-                        <div class="card-value"><?= number_format($stats['stock_total']) ?></div>
+                        <div class="card-value"><?= number_format($stats['stock_total'] ?? 0) ?></div>
                     </div>
                 </div>
                 <div class="progress-bar">

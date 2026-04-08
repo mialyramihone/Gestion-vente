@@ -7,6 +7,11 @@ if(!isset($_SESSION['logged_in']) || $_SESSION['logged_in'] !== true){
     exit();
 }
 
+
+function safe($value) {
+    return htmlspecialchars($value ?? '', ENT_QUOTES, 'UTF-8');
+}
+
 $type_filter = isset($_GET['type']) ? $_GET['type'] : '';
 $date_debut = isset($_GET['date_debut']) ? $_GET['date_debut'] : '';
 $date_fin = isset($_GET['date_fin']) ? $_GET['date_fin'] : '';
@@ -43,11 +48,11 @@ $audits = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 $stats = $pdo->query("
     SELECT 
-        COUNT(*) as total,
-        SUM(type_operation = 'AJOUT') as nb_insert,
-        SUM(type_operation = 'MODIFICATION') as nb_update,
-        SUM(type_operation = 'SUPPRESSION') as nb_delete,
-        COUNT(DISTINCT DATE(date_mise_a_jour)) as nb_jours
+        COALESCE(COUNT(*), 0) as total,
+        COALESCE(SUM(type_operation = 'AJOUT'), 0) as nb_insert,
+        COALESCE(SUM(type_operation = 'MODIFICATION'), 0) as nb_update,
+        COALESCE(SUM(type_operation = 'SUPPRESSION'), 0) as nb_delete,
+        COALESCE(COUNT(DISTINCT DATE(date_mise_a_jour)), 0) as nb_jours
     FROM audit_vente
 ")->fetch(PDO::FETCH_ASSOC);
 
@@ -65,7 +70,7 @@ $stats_par_jour = $pdo->query("
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 $recent_activity = $pdo->query("
-    SELECT COUNT(*) as count_24h
+    SELECT COALESCE(COUNT(*), 0)
     FROM audit_vente
     WHERE date_mise_a_jour >= NOW() - INTERVAL 1 DAY
 ")->fetchColumn();
@@ -76,115 +81,33 @@ $recent_activity = $pdo->query("
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestion Commerciale</title>
+    <title>Gestion Commerciale - Audit</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="styles css/style.css">
-
     <link rel="icon" type="image/svg+xml" href="img/logo.svg">
-
-    
     <script src="sounds.js"></script>
-
-
 </head>
 <body>
-    <header>
-        <div class="header-content">
-            <div class="logo">
-                <h1>Gestion Commerciale</h1>
-            </div>
-            <nav>
-                <a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a>
-                <a href="produit.php"><i class="fas fa-box"></i> Produits</a>
-                <a href="client.php"><i class="fas fa-users"></i> Clients</a>
-                <a href="vente.php"><i class="fas fa-shopping-cart"></i> Ventes</a>
-                <a href="audit.php" class="active"><i class="fas fa-chart-line"></i> Audit</a>
-                 <a href="logout.php" onclick="SoundManager.playLogout(); return true;" class="btn-logout">
-                    <i class="fas fa-sign-out-alt"></i> Déconnexion
-                </a>
-            </nav>
-        </div>
-    </header>
+    <?php include 'header.php'; ?>
 
     <div class="container">
         <div class="page-title">
             <h1><i class="fas fa-history"></i> Audit des Ventes</h1>
-            <p>Historique complet des opérations sur les ventes</p>
-        </div>
-        
-       
-        <div class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-icon total">
-                    <i class="fas fa-database"></i>
-                </div>
-                <div class="stat-info">
-                    <h3>Total opérations</h3>
-                    <div class="number"><?= number_format($stats['total'] ?? 0, 0, ',', ' ') ?></div>
-                    <div class="subtitle"><?= $stats['nb_jours'] ?? 0 ?> jours d'activité</div>
-                </div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-icon insert">
-                    <i class="fas fa-plus"></i>
-                </div>
-                <div class="stat-info">
-                    <h3>Insertions</h3>
-                    <div class="number"><?= number_format($stats['nb_insert'] ?? 0, 0, ',', ' ') ?></div>
-                    <div class="subtitle">
-                        <?php if($stats['total'] > 0): ?>
-                            <?= round(($stats['nb_insert'] / $stats['total']) * 100, 1) ?>% du total
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-icon update">
-                    <i class="fas fa-edit"></i>
-                </div>
-                <div class="stat-info">
-                    <h3>Modifications</h3>
-                    <div class="number"><?= number_format($stats['nb_update'] ?? 0, 0, ',', ' ') ?></div>
-                    <div class="subtitle">
-                        <?php if($stats['total'] > 0): ?>
-                            <?= round(($stats['nb_update'] / $stats['total']) * 100, 1) ?>% du total
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-icon delete">
-                    <i class="fas fa-trash"></i>
-                </div>
-                <div class="stat-info">
-                    <h3>Suppressions</h3>
-                    <div class="number"><?= number_format($stats['nb_delete'] ?? 0, 0, ',', ' ') ?></div>
-                    <div class="subtitle">
-                        <?php if($stats['total'] > 0): ?>
-                            <?= round(($stats['nb_delete'] / $stats['total']) * 100, 1) ?>% du total
-                        <?php endif; ?>
-                    </div>
-                </div>
-            </div>
+            <p>Historique complet des opérations sur les ventes avec mise à jour automatique des stocks</p>
         </div>
 
-       
-
         
+
+        <!-- Graphique d'activité -->
         <?php if(!empty($stats_par_jour)): ?>
         <div class="chart-container">
             <h2><i class="fas fa-chart-bar"></i> Activité des 30 derniers jours</h2>
-            <canvas id="activityChart"></canvas>
+            <canvas id="activityChart" style="height: 400px;"></canvas>
         </div>
         <?php endif; ?>
 
-        
-
-        
+        <!-- Filtres -->
         <div class="filters-card">
             <div class="filters-title">
                 <i class="fas fa-filter"></i>
@@ -199,22 +122,26 @@ $recent_activity = $pdo->query("
                         <option value="AJOUT" <?= $type_filter == 'AJOUT' ? 'selected' : '' ?>>Insertions</option>
                         <option value="MODIFICATION" <?= $type_filter == 'MODIFICATION' ? 'selected' : '' ?>>Modifications</option>
                         <option value="SUPPRESSION" <?= $type_filter == 'SUPPRESSION' ? 'selected' : '' ?>>Suppressions</option>
+                        <option value="SUPPRESSION_VENTE" <?= $type_filter == 'SUPPRESSION_VENTE' ? 'selected' : '' ?>>Suppressions de ventes</option>
+                        <option value="SUPPRESSION_PRODUIT" <?= $type_filter == 'SUPPRESSION_PRODUIT' ? 'selected' : '' ?>>Suppressions de produits</option>
+                        <option value="SUPPRESSION_CLIENT" <?= $type_filter == 'SUPPRESSION_CLIENT' ? 'selected' : '' ?>>Suppressions de clients</option>
+                        <option value="SUPPRESSION_CLIENT_VENTES" <?= $type_filter == 'SUPPRESSION_CLIENT_VENTES' ? 'selected' : '' ?>>Ventes supprimées (client)</option>
                     </select>
                 </div>
 
                 <div class="filter-group">
                     <label>Date début</label>
-                    <input type="date" name="date_debut" value="<?= htmlspecialchars($date_debut) ?>">
+                    <input type="date" name="date_debut" value="<?= htmlspecialchars($date_debut ?? '') ?>">
                 </div>
 
                 <div class="filter-group">
                     <label>Date fin</label>
-                    <input type="date" name="date_fin" value="<?= htmlspecialchars($date_fin) ?>">
+                    <input type="date" name="date_fin" value="<?= htmlspecialchars($date_fin ?? '') ?>">
                 </div>
 
                 <div class="filter-group">
                     <label>Recherche</label>
-                    <input type="text" name="search" placeholder="Client, produit, utilisateur..." value="<?= htmlspecialchars($search) ?>">
+                    <input type="text" name="search" placeholder="Client, produit, utilisateur..." value="<?= htmlspecialchars($search ?? '') ?>">
                 </div>
 
                 <div class="filter-actions">
@@ -228,7 +155,7 @@ $recent_activity = $pdo->query("
             </form>
         </div>
 
-        
+        <!-- Tableau d'audit -->
         <div class="table-container">
             <div class="table-header">
                 <h2><i class="fas fa-list"></i> Historique détaillé</h2>
@@ -243,98 +170,195 @@ $recent_activity = $pdo->query("
                 </div>
             </div>
 
-            <table>
-                <thead>
-                    <tr>
-                        <th>Type</th>
-                        <th>Date</th>
-                        <th>Client</th>
-                        <th>Produit</th>
-                        <th>Modification</th>
-                        <th>Utilisateur</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if(empty($audits)): ?>
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <td colspan="6">
-                                <div class="empty-state">
-                                    <i class="fas fa-history"></i>
-                                    <h3>Aucun historique trouvé</h3>
-                                    <p>Aucune opération ne correspond à vos critères de recherche.</p>
-                                </div>
-                            </td>
+                            <th>Type</th>
+                            <th>Date</th>
+                            <th>Client</th>
+                            <th>Produit</th>
+                            <th>Quantité</th>
+                            <th>Utilisateur</th>
                         </tr>
-                    <?php else: ?>
-                        <?php foreach($audits as $a): ?>
-                        <tr>
-                            <td>
-                                <?php 
-                                    $badge_class = '';
-                                    $icon = '';
-                                    if($a['type_operation'] == 'AJOUT') {
-                                        $badge_class = 'insert';
-                                        $icon = 'fa-plus';
-                                    } elseif($a['type_operation'] == 'MODIFICATION') {
-                                        $badge_class = 'update';
-                                        $icon = 'fa-edit';
-                                    } else {
-                                        $badge_class = 'delete';
-                                        $icon = 'fa-trash';
-                                    }
-                                ?>
-                                <span class="badge <?= $badge_class ?>">
-                                    <i class="fas <?= $icon ?>"></i>
-                                    <?= $a['type_operation'] ?>
-                                </span>
-                            </td>
-                            <td>
-                                <div class="date-cell">
-                                    <span class="date-main">
-                                        <?= date('d/m/Y', strtotime($a['date_mise_a_jour'])) ?>
+                    </thead>
+                    <tbody>
+                        <?php if(empty($audits)): ?>
+                            <tr>
+                                <td colspan="6">
+                                    <div class="empty-state">
+                                        <i class="fas fa-history"></i>
+                                        <h3>Aucun historique trouvé</h3>
+                                        <p>Aucune opération ne correspond à vos critères de recherche.</p>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach($audits as $a): ?>
+                            <tr>
+                                <td>
+                                    <?php 
+                                        $badge_class = '';
+                                        $icon = '';
+                                        $type_op = $a['type_operation'] ?? '';
+                                        
+                                        if($type_op == 'AJOUT') {
+                                            $badge_class = 'badge-insert';
+                                            $icon = 'fa-plus-circle';
+                                        } elseif($type_op == 'MODIFICATION') {
+                                            $badge_class = 'badge-update';
+                                            $icon = 'fa-edit';
+                                        } elseif($type_op == 'SUPPRESSION') {
+                                            $badge_class = 'badge-delete';
+                                            $icon = 'fa-trash-alt';
+                                        } elseif($type_op == 'SUPPRESSION_VENTE') {
+                                            $badge_class = 'badge-delete';
+                                            $icon = 'fa-trash-alt';
+                                        } elseif($type_op == 'SUPPRESSION_PRODUIT') {
+                                            $badge_class = 'badge-delete';
+                                            $icon = 'fa-box';
+                                        } elseif($type_op == 'SUPPRESSION_CLIENT') {
+                                            $badge_class = 'badge-delete';
+                                            $icon = 'fa-user-times';
+                                        } elseif($type_op == 'SUPPRESSION_CLIENT_VENTES') {
+                                            $badge_class = 'badge-delete';
+                                            $icon = 'fa-trash-alt';
+                                        } else {
+                                            $badge_class = 'badge-delete';
+                                            $icon = 'fa-trash-alt';
+                                        }
+                                    ?>
+                                    <span class="badge <?= $badge_class ?>">
+                                        <i class="fas <?= $icon ?>"></i>
+                                        <?= safe($a['type_operation']) ?>
                                     </span>
-                                    <span class="date-sub">
-                                        <?= date('H:i:s', strtotime($a['date_mise_a_jour'])) ?>
-                                    </span>
-                                </div>
-                            </td>
-                            <td>
-                                <i class="fas fa-user" style="color: #667eea; margin-right: 0.5rem;"></i>
-                                <?= htmlspecialchars($a['nom']) ?>
-                            </td>
-                            <td>
-                                <i class="fas fa-box" style="color: #48bb78; margin-right: 0.5rem;"></i>
-                                <?= htmlspecialchars($a['design']) ?>
-                            </td>
-                            <td>
-                                <?php if($a['type_operation'] == 'MODIFICATION'): ?>
-                                    <span class="diff-value old"><?= $a['qtesortie_ancien'] ?></span>
-                                    <i class="fas fa-arrow-right arrow-icon"></i>
-                                    <span class="diff-value new"><?= $a['qtesortie_nouv'] ?></span>
-                                <?php elseif($a['type_operation'] == 'AJOUT'): ?>
-                                    <span class="diff-value new">+ <?= $a['qtesortie_nouv'] ?></span>
-                                <?php else: ?>
-                                    <span class="diff-value old">- <?= $a['qtesortie_ancien'] ?></span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <i class="fas fa-user-circle" style="color: #ecc94b; margin-right: 0.5rem;"></i>
-                                <?= htmlspecialchars($a['utilisateur'] ?? 'Système') ?>
-                            </td>
-                        </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
+                                </td>
+                                <td>
+                                    <div class="date-cell">
+                                        <span class="date-main">
+                                            <?= date('d/m/Y', strtotime($a['date_mise_a_jour'] ?? 'now')) ?>
+                                        </span>
+                                        <span class="date-sub">
+                                            <?= date('H:i:s', strtotime($a['date_mise_a_jour'] ?? 'now')) ?>
+                                        </span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <i class="fas fa-user" style="color: #667eea; margin-right: 0.5rem;"></i>
+                                    <?= safe($a['nom']) ?>
+                                </td>
+                                <td>
+                                    <i class="fas fa-box" style="color: #48bb78; margin-right: 0.5rem;"></i>
+                                    <?= safe($a['design']) ?>
+                                </td>
+                                <td>
+                                    <?php 
+                                        $type_op = $a['type_operation'] ?? '';
+                                        if($type_op == 'MODIFICATION'): 
+                                    ?>
+                                        <span class="old-value"><?= safe($a['qtesortie_ancien']) ?></span>
+                                        <i class="fas fa-arrow-right"></i>
+                                        <span class="new-value"><?= safe($a['qtesortie_nouv']) ?></span>
+                                    <?php elseif($type_op == 'AJOUT'): ?>
+                                        <span class="new-value">+ <?= safe($a['qtesortie_nouv']) ?></span>
+                                    <?php elseif($type_op == 'SUPPRESSION_VENTE'): ?>
+                                        <span class="old-value">- <?= safe($a['qtesortie_ancien']) ?></span>
+                                    <?php elseif($type_op == 'SUPPRESSION_PRODUIT'): ?>
+                                        <span class="old-value">Produit supprimé</span>
+                                    <?php elseif($type_op == 'SUPPRESSION_CLIENT'): ?>
+                                        <span class="old-value">Client supprimé</span>
+                                    <?php elseif($type_op == 'SUPPRESSION_CLIENT_VENTES'): ?>
+                                        <span class="old-value">- <?= safe($a['qtesortie_ancien']) ?></span>
+                                    <?php else: ?>
+                                        <span class="old-value">- <?= safe($a['qtesortie_ancien']) ?></span>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <i class="fas fa-user-circle" style="color: #ecc94b; margin-right: 0.5rem;"></i>
+                                    <?= safe($a['utilisateur'] ?? 'Système') ?>
+                                </td>
+                            </tr>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
         </div>
+
+        <!-- Cartes de statistiques -->
+        <div class="stats-grid" style="margin-top: 2rem;">
+            <div class="stat-card">
+                <div class="stat-icon total">
+                    <i class="fas fa-database"></i>
+                </div>
+                <div class="stat-info">
+                    <h3>Total opérations</h3>
+                    <div class="number"><?= number_format($stats['total'], 0, ',', ' ') ?></div>
+                    <div class="subtitle"><?= $stats['nb_jours'] ?> jours d'activité</div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon insert">
+                    <i class="fas fa-plus-circle"></i>
+                </div>
+                <div class="stat-info">
+                    <h3>Insertions</h3>
+                    <div class="number"><?= number_format($stats['nb_insert'], 0, ',', ' ') ?></div>
+                    <div class="subtitle">
+                        <?php if($stats['total'] > 0): ?>
+                            <?= round(($stats['nb_insert'] / $stats['total']) * 100, 1) ?>% du total
+                        <?php else: ?>
+                            0%
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon update">
+                    <i class="fas fa-edit"></i>
+                </div>
+                <div class="stat-info">
+                    <h3>Modifications</h3>
+                    <div class="number"><?= number_format($stats['nb_update'], 0, ',', ' ') ?></div>
+                    <div class="subtitle">
+                        <?php if($stats['total'] > 0): ?>
+                            <?= round(($stats['nb_update'] / $stats['total']) * 100, 1) ?>% du total
+                        <?php else: ?>
+                            0%
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-icon delete">
+                    <i class="fas fa-trash-alt"></i>
+                </div>
+                <div class="stat-info">
+                    <h3>Suppressions</h3>
+                    <div class="number"><?= number_format($stats['nb_delete'], 0, ',', ' ') ?></div>
+                    <div class="subtitle">
+                        <?php if($stats['total'] > 0): ?>
+                            <?= round(($stats['nb_delete'] / $stats['total']) * 100, 1) ?>% du total
+                        <?php else: ?>
+                            0%
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
     </div>
 
     <?php if(!empty($stats_par_jour)): ?>
     <script>
-        const jours = <?= json_encode(array_column($stats_par_jour, 'jour')) ?>;
-        const insertions = <?= json_encode(array_column($stats_par_jour, 'insertions')) ?>;
-        const modifications = <?= json_encode(array_column($stats_par_jour, 'modifications')) ?>;
-        const suppressions = <?= json_encode(array_column($stats_par_jour, 'suppressions')) ?>;
+        const jours = <?= json_encode(array_reverse(array_column($stats_par_jour, 'jour'))) ?>;
+        const insertions = <?= json_encode(array_reverse(array_column($stats_par_jour, 'insertions'))) ?>;
+        const modifications = <?= json_encode(array_reverse(array_column($stats_par_jour, 'modifications'))) ?>;
+        const suppressions = <?= json_encode(array_reverse(array_column($stats_par_jour, 'suppressions'))) ?>;
 
         const ctx = document.getElementById('activityChart').getContext('2d');
         new Chart(ctx, {
@@ -348,26 +372,32 @@ $recent_activity = $pdo->query("
                     {
                         label: 'Insertions',
                         data: insertions,
-                        backgroundColor: '#48bb78',
+                        backgroundColor: 'rgba(72, 187, 120, 0.7)',
+                        borderColor: '#48bb78',
+                        borderWidth: 1,
                         borderRadius: 5
                     },
                     {
                         label: 'Modifications',
                         data: modifications,
-                        backgroundColor: '#ecc94b',
+                        backgroundColor: 'rgba(236, 201, 75, 0.7)',
+                        borderColor: '#ecc94b',
+                        borderWidth: 1,
                         borderRadius: 5
                     },
                     {
                         label: 'Suppressions',
                         data: suppressions,
-                        backgroundColor: '#f56565',
+                        backgroundColor: 'rgba(245, 101, 101, 0.7)',
+                        borderColor: '#f56565',
+                        borderWidth: 1,
                         borderRadius: 5
                     }
                 ]
             },
             options: {
                 responsive: true,
-                maintainAspectRatio: false,
+                maintainAspectRatio: true,
                 plugins: {
                     legend: {
                         position: 'top',
@@ -375,13 +405,31 @@ $recent_activity = $pdo->query("
                             usePointStyle: true,
                             padding: 20
                         }
+                    },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return context.dataset.label + ': ' + context.raw + ' opération(s)';
+                            }
+                        }
                     }
                 },
                 scales: {
                     y: {
                         beginAtZero: true,
                         ticks: {
-                            stepSize: 1
+                            stepSize: 1,
+                            precision: 0
+                        },
+                        title: {
+                            display: true,
+                            text: 'Nombre d\'opérations'
+                        }
+                    },
+                    x: {
+                        title: {
+                            display: true,
+                            text: 'Date'
                         }
                     }
                 }
