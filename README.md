@@ -159,4 +159,4 @@ http://localhost/gestion_vente
 
 ---
 
-📧 **Auteur :** Mialy Ramihone | 📅 **Dernière mise à jour :** Avril 2026
+📧 **Auteur :**Dalia | 📅 **Dernière mise à jour :** Avril 2026
